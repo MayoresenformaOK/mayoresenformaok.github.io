@@ -2,7 +2,6 @@ User-agent: *
 Allow: /
 
 # Block legacy WordPress CMS query parameters that cause duplicate content
-Disallow: /*?blogcategory=
 Disallow: /*?category=
 Disallow: /*?tag=
 Disallow: /*?tags=
