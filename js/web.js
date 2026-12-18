@@ -153,56 +153,59 @@
   });
 })();
 
-/* Carrusel de «¿Por qué elegir…?»: una tarjeta cada vez, flechas, puntos con barra de tiempo, arrastre, teclado y pausa.
-   Avanza solo cada 4 s (como la web publicada). Se para mientras alguien lo usa y retoma a los 8 s;
-   el botón de pausa lo detiene hasta que se vuelva a pulsar. Con movimiento reducido no avanza solo. */
+/* Fichas de situaciones: se pasan con el dedo (desplazamiento horizontal propio del navegador) o con las flechas */
 (function () {
   'use strict';
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var raton = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  var PASO = 4000, ESPERA = 8000;
-  document.querySelectorAll('[data-carrusel]').forEach(function (car) {
-    var pista = car.querySelector('.car-pista'), items = car.querySelectorAll('.car-item'), puntos = car.querySelectorAll('.car-punto');
-    var pausa = car.querySelector('[data-car-pausa]');
-    var i = 0, n = items.length, t = null, espera = null, encima = false, parado = reduce;
-    function ir(k) {
-      i = (k + n) % n; pista.style.transform = 'translateX(' + (-i * 100) + '%)';
-      puntos.forEach(function (p, j) { if (j === i) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current'); });
-      items.forEach(function (it, j) { it.setAttribute('aria-hidden', j === i ? 'false' : 'true'); it.classList.toggle('activo', j === i); });
-    }
-    function quieto() { clearInterval(t); t = null; car.classList.remove('auto'); }
-    function auto() {
-      quieto(); if (parado || encima) return;
-      void car.offsetWidth; car.classList.add('auto');       // reinicia la barra de tiempo
-      t = setInterval(function () { ir(i + 1); }, PASO);
-    }
-    function usado() { quieto(); clearTimeout(espera); if (!parado) espera = setTimeout(auto, ESPERA); }
-    puntos.forEach(function (p, j) { p.addEventListener('click', function () { ir(j); usado(); }); });
-    var ant = car.querySelector('[data-car-ant]'), sig = car.querySelector('[data-car-sig]');
-    if (ant) ant.addEventListener('click', function () { ir(i - 1); usado(); });
-    if (sig) sig.addEventListener('click', function () { ir(i + 1); usado(); });
-    if (pausa) {
-      if (reduce) pausa.hidden = true;
-      pausa.addEventListener('click', function () {
-        parado = !parado; clearTimeout(espera);
-        pausa.setAttribute('aria-pressed', parado ? 'true' : 'false');
-        pausa.setAttribute('aria-label', parado ? 'Reanudar el carrusel' : 'Pausar el carrusel');
-        if (parado) quieto(); else auto();
-      });
-    }
-    if (raton) {
-      car.addEventListener('mouseenter', function () { encima = true; quieto(); });
-      car.addEventListener('mouseleave', function () { encima = false; auto(); });
-    }
-    car.addEventListener('focusin', function () { quieto(); });
-    car.addEventListener('focusout', function (e) { if (!car.contains(e.relatedTarget)) usado(); });
-    car.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') { ir(i + 1); usado(); } if (e.key === 'ArrowLeft') { ir(i - 1); usado(); } });
-    var x0 = null, dx = 0, ancho = 1;
-    pista.addEventListener('pointerdown', function (e) { x0 = e.clientX; dx = 0; ancho = pista.offsetWidth || 1; pista.classList.add('arrastra'); quieto(); });
-    window.addEventListener('pointermove', function (e) { if (x0 === null) return; dx = e.clientX - x0; pista.style.transform = 'translateX(calc(' + (-i * 100) + '% + ' + dx + 'px))'; });
-    function suelta() { if (x0 === null) return; pista.classList.remove('arrastra'); x0 = null;
-      if (Math.abs(dx) > ancho * 0.15) ir(i + (dx < 0 ? 1 : -1)); else ir(i); usado(); }
-    window.addEventListener('pointerup', suelta); window.addEventListener('pointercancel', suelta);
-    ir(0); auto();
+  var d = document;
+  d.querySelectorAll('.fichas').forEach(function (t) {
+    var cab = t.parentNode.querySelector('.cab'); if (!cab) return;
+    var m = d.createElement('div'); m.className = 'flechas';
+    var hacer = function (dir, txt, trazo) {
+      var b = d.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', txt);
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + trazo + '</svg>';
+      b.addEventListener('click', function () { var f = t.children; t.scrollBy({ left: dir * (f[1].offsetLeft - f[0].offsetLeft), behavior: 'smooth' }); });
+      m.appendChild(b); return b;
+    };
+    var a = hacer(-1, 'Situación anterior', '<path d="M19.5 12h-15M10.5 6l-6 6 6 6"/>'), s = hacer(1, 'Situación siguiente', '<path d="M4.5 12h15M13.5 6l6 6-6 6"/>');
+    cab.appendChild(m);
+    var ver = function () { a.disabled = t.scrollLeft < 8; s.disabled = t.scrollLeft > t.scrollWidth - t.clientWidth - 8; };
+    ver(); t.addEventListener('scroll', ver, { passive: true }); window.addEventListener('resize', ver);
+  });
+})();
+/* Movimiento del rediseño: solo donde cuenta algo (iconos de beneficios,
+   figuras de las llamadas a la acción y la nota de Google). Una vez, al llegar a la vista.
+   Sin JavaScript o con «reducir movimiento» activado, todo se ve quieto y completo. */
+(function () {
+  'use strict';
+  var d = document, w = window;
+  if (!('IntersectionObserver' in w) || (w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  d.documentElement.classList.add('mov');
+  var cuenta = function (b) {
+    var fin = b.textContent, meta = parseFloat(fin.replace(',', '.')), t0 = null;
+    b.style.width = b.getBoundingClientRect().width + 'px';
+    var paso = function (t) {
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / 1500), v = meta * (1 - Math.pow(1 - k, 3));
+      b.textContent = k < 1 ? v.toFixed(1).replace('.', ',') : fin;
+      if (k < 1) w.requestAnimationFrame(paso); else b.style.width = '';
+    };
+    w.requestAnimationFrame(paso);
+  };
+  var io = new IntersectionObserver(function (en) {
+    en.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      io.unobserve(e.target); e.target.classList.add('en');
+      if (e.target.matches('.nota b')) cuenta(e.target);
+    });
+  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.25 });
+d.querySelectorAll('.ic').forEach(function (el) { el.classList.add('dib'); });
+  d.querySelectorAll('.ic,.nota b').forEach(function (el) { io.observe(el); });
+  // Cinta de colaboradores: se copia la lista (oculta a lectores) para que el paso sea continuo
+  d.querySelectorAll('.cinta').forEach(function (c) {
+    var ul = c.firstElementChild;
+    for (var i = 0; i < 3; i++) { var k = ul.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.querySelectorAll('img').forEach(function (m) { m.alt = ''; m.loading = 'eager'; }); c.appendChild(k); }
+    ul.querySelectorAll('img').forEach(function (m) { m.loading = 'eager'; });
+    c.classList.add('corre');
+    c.addEventListener('click', function () { c.classList.toggle('quieta'); });
   });
 })();
